@@ -33,7 +33,7 @@ clean:
 scripts/embassy.js: $(TS_FILES)
 	deno run --allow-read --allow-write --allow-env --allow-net scripts/bundle.ts
 
-docker-images/aarch64.tar: manifest.yaml Dockerfile docker_entrypoint.sh
+docker-images/aarch64.tar: manifest.yaml Dockerfile docker_entrypoint.sh health_check.sh
 ifeq ($(ARCH),x86_64)
 else
 	mkdir -p docker-images
@@ -41,7 +41,7 @@ else
 		--platform=linux/arm64 -o type=docker,dest=docker-images/aarch64.tar .
 endif
 
-docker-images/x86_64.tar: manifest.yaml Dockerfile docker_entrypoint.sh
+docker-images/x86_64.tar: manifest.yaml Dockerfile docker_entrypoint.sh health_check.sh
 ifeq ($(ARCH),aarch64)
 else
 	mkdir -p docker-images

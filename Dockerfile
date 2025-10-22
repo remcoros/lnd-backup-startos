@@ -6,9 +6,9 @@ RUN apk add --no-cache bash samba-client inotify-tools yq
 # Create directories
 RUN mkdir -p /mnt/smb /mnt/lnd /app/data
 
-# Copy the watch script
-COPY docker_entrypoint.sh /usr/local/bin/docker_entrypoint.sh
-RUN chmod +x /usr/local/bin/docker_entrypoint.sh
+# Copy the watch script and health check script
+COPY --chmod=755 docker_entrypoint.sh /usr/local/bin/docker_entrypoint.sh
+COPY --chmod=755 health_check.sh /usr/local/bin/health_check.sh
 
 # Environment variables
 ENV SMB_PATH="//server/share/path"

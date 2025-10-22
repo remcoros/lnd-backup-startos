@@ -1,6 +1,6 @@
 id: lnd-backup
 title: "LND Backup"
-version: 0.1.0
+version: 0.2.0
 release-notes: |
   * Initial release of LND Backup
 license: MIT
@@ -31,12 +31,23 @@ hardware-requirements:
   arch:
     - x86_64
     - aarch64
-health-checks: {}
+health-checks:
+  backup-status:
+    name: Backup Status
+    success-message: The last backup completed successfully
+    type: docker
+    image: main
+    entrypoint: health_check.sh
+    args: []
+    inject: true
+    io-format: yaml
 config:
   get:
     type: script
   set:
     type: script
+properties:
+  type: script
 volumes:
   main:
     type: data
