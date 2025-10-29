@@ -1,6 +1,6 @@
 id: lnd-backup
 title: "LND Backup"
-version: 0.2.0
+version: 0.3.0
 release-notes: |
   * Initial release of LND Backup
 license: MIT
