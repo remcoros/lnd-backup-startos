@@ -11,6 +11,7 @@ STATS_FILE="/app/data/start9/stats.yaml"
 STATUS_FILE="/app/data/start9/last_backup_status"
 WATCH_DIR=$(dirname "$LOCAL_BACKUP")
 LAST_KNOWN_HASH=""
+IS_COPYING=0  # concurrency guard to avoid overlapping uploads
 
 # Read SMB connection info from config.yaml
 FULL_SMB_PATH=$(yq e '.smb_path' /app/data/start9/config.yaml)
@@ -120,18 +121,31 @@ EOF
 
 # Function to perform the copy
 copy_backup() {
+  local quiet_mode="${1:-0}"  # pass 1 to suppress non-essential logs when no work is needed
+
+  if [ "$IS_COPYING" -eq 1 ]; then
+    return
+  fi
+  IS_COPYING=1
+
   if [ ! -f "$LOCAL_BACKUP" ]; then
-    echo "Backup file not found: $LOCAL_BACKUP"
+    if [ "$quiet_mode" -ne 1 ]; then
+      echo "Backup file not found: $LOCAL_BACKUP"
+    fi
     update_stats "Error" "Backup file not found"
+    IS_COPYING=0
     return
   fi
 
   # Calculate current file hash
   CURRENT_HASH=$(sha256sum "$LOCAL_BACKUP" | cut -d' ' -f1)
   
-  # Check if file has actually changed since last upload
+  # If unchanged and quiet, just exit silently; if not quiet, log skip
   if [ "$CURRENT_HASH" = "$LAST_KNOWN_HASH" ]; then
-    echo "File hash unchanged ($CURRENT_HASH). Skipping upload."
+    if [ "$quiet_mode" -ne 1 ]; then
+      echo "File hash unchanged ($CURRENT_HASH). Skipping upload."
+    fi
+    IS_COPYING=0
     return
   fi
 
@@ -155,9 +169,7 @@ copy_backup() {
       echo "Upload completed successfully."
       
       # Calculate SHA256 hash after upload to check if file changed during upload
-      HASH_AFTER=$(sha256sum "$LOCAL_BACKUP" | cut -d' ' -f1)
-      echo "File hash after upload: $HASH_AFTER"
-      
+      HASH_AFTER=$(sha256sum "$LOCAL_BACKUP" | cut -d' ' -f1)      
       if [ "$HASH_BEFORE" = "$HASH_AFTER" ]; then
         echo "Hash verification passed. Upload is complete."
         # Update the last known hash after successful upload
@@ -184,6 +196,7 @@ copy_backup() {
       sleep 30
     fi
   done
+  IS_COPYING=0
 }
 
 # Startup
@@ -203,22 +216,22 @@ if [ -f "$LOCAL_BACKUP" ]; then
   echo "Performing initial backup..."
   copy_backup
 fi
-  
+
 # Watch for changes
 echo "Starting file watcher..."
 while true; do
   if [ -d "$WATCH_DIR" ]; then
-    # Watch for file create, modify, or move events
-    echo "Watching for changes in $LOCAL_BACKUP..."
-    if EVENT=$(inotifywait -e close_write,create,move "$WATCH_DIR" --format '%w%f' 2>/dev/null); then
+    # Use timeout so we do a silent periodic check even if no events fire
+    EVENT=$(inotifywait -t 3600 -e close_write,create,move "$WATCH_DIR" --format '%w%f' 2>/dev/null || true)
+    if [ -n "$EVENT" ]; then
       if [ "$EVENT" = "$LOCAL_BACKUP" ]; then
-        echo "Detected change in $LOCAL_BACKUP (event: $EVENT)"      
+        echo "Detected change in $LOCAL_BACKUP (event: $EVENT)"
         sleep 1
         copy_backup
       fi
     else
-      echo "inotifywait exited unexpectedly, restarting watch..."
-      sleep 5
+      # Timeout: attempt backup in quiet mode (will only log if an upload actually happens)
+      copy_backup 1
     fi
   else
     echo "Directory not found: $WATCH_DIR. Retrying..."
